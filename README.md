@@ -1,8 +1,30 @@
-# OpenDub
+<p align="center">
+  <img src="docs/images/opendub-icon.png" alt="OpenDub app icon" width="96" height="96">
+</p>
 
-A locally hosted video dubbing app for Apple Silicon. **Choose the dubbing language, drop in a video, and download the dubbed video.** The app handles the rest and shows live progress through every stage.
+<h1 align="center">OpenDub</h1>
 
-## What it does
+<p align="center">
+  <strong>Local video dubbing for Apple Silicon.</strong><br>
+  Drop in a video and get it back dubbed in the original speakers' voices, with translated subtitles and live progress.
+</p>
+
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> ·
+  <a href="AGENTS.md">Agent setup</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="docs/setup.md">Setup guide</a> ·
+  <a href="https://github.com/Public-Bytes/OpenDub/issues/new">Report a problem</a> ·
+  <a href="#license">License</a>
+</p>
+
+---
+
+OpenDub is a locally hosted dubbing app. **Choose the dubbing language, drop in a video, and download the dubbed video.** The app handles the rest and shows live progress through every stage. Once installed, video processing runs entirely on your Mac; no account or API key is needed.
+
+OpenDub is free and open source under the [GNU Affero General Public License v3.0](LICENSE). Models and third-party components keep their own licenses.
+
+## Highlights
 
 - Automatically detects speakers and the source language.
 - Transcribes speech, recovers overlapping secondary turns, and translates the transcript.
@@ -14,12 +36,19 @@ A locally hosted video dubbing app for Apple Silicon. **Choose the dubbing langu
 
 **The only user setting is the target language:** Spanish, English, Mandarin Chinese, Japanese, or Arabic. These are the five languages supported by the selected IndexTTS 2.5 checkpoint.
 
+## Requirements
+
+- An Apple Silicon Mac. 16 GB of unified memory is recommended.
+- macOS with the Xcode Command Line Tools (`git`, `curl`).
+- About 15 GB of free disk.
+- Network access for the first install only.
+
+Linux, Windows, CUDA, and Intel Macs are not supported.
+
 ## Quick start
 
-Requirements: an Apple Silicon Mac (16 GB unified memory recommended), macOS with the Xcode Command Line Tools (`git`, `curl`), about 15 GB of free disk, and network access for the first install.
-
 ```sh
-git clone --recurse-submodules https://github.com/gitcommit90/OpenDub.git
+git clone --recurse-submodules https://github.com/Public-Bytes/OpenDub.git
 cd OpenDub
 bash scripts/setup.sh     # environments, ~8 GB of models, native diarizer, checks, tests
 bash scripts/start.sh     # starts the app and opens http://127.0.0.1:7861
@@ -31,9 +60,9 @@ Then choose a language and drop in a video. Uploading starts the pipeline automa
 
 **Using an AI coding agent?** Point it at this repository and ask it to set up and start the app; [AGENTS.md](AGENTS.md) contains the exact steps and checks. See [Setup](docs/setup.md) for details and troubleshooting.
 
-Model weights, native tools, Python environments, uploads, and generated media are intentionally excluded from Git. Once installed, video processing runs entirely locally; no account or API key is needed.
+Model weights, native tools, Python environments, uploads, and generated media are intentionally excluded from Git.
 
-## Pipeline
+## How it works
 
 ```mermaid
 flowchart TD
@@ -60,7 +89,7 @@ flowchart TD
 | Render dialogue | Patched MLX IndexTTS 2.5, GPT 8-bit, bfloat16 decoder, eight diffusion steps | `speech/*.wav`, `render.json` |
 | Export video | Raw speech mixing, muxing, full video decode check | `dubbed.mp4`, `result.json` |
 
-Read **[Pipeline details](docs/pipeline.md)** for reference selection, overlap handling, native timing, progress, and checkpoint behavior.
+See [Pipeline details](docs/pipeline.md) for reference selection, overlap handling, native timing, progress, and checkpoint behavior.
 
 ## Architecture
 
@@ -84,7 +113,7 @@ tests/                 Focused API tests and real-browser verification
 AGENTS.md              Setup and maintenance instructions for AI coding agents
 ```
 
-## Performance and practical limits
+## Current limits
 
 Measured on an Apple M4 Mac with 16 GB unified memory: a one-minute, three-speaker clip with overlapping speech went from upload to finished MP4 in about two minutes, and a 30-minute program rendered its dialogue in roughly 1.4x real time once transcript, translation and voices were prepared. Runtime varies with hardware, speaker count, transcript length, overlap recovery and model start-up costs. The largest measured cue boundary error in these runs was 0.67 s.
 
@@ -103,17 +132,22 @@ uv pip install --python .web-venv/bin/python -r requirements/dev.txt
 
 The nine focused tests cover upload validation, queue/cancel/resume behavior, process cancellation, restart recovery, byte-range downloads, artifact allowlisting, reference intervals, model response shapes, and subtitle preservation. See [Operations and verification](docs/operations.md) for the real-browser test, logs, artifacts, and recovery instructions.
 
-## License
+## Documentation
 
-OpenDub's own code is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
+- [Setup](docs/setup.md): requirements, the one-shot install, and troubleshooting.
+- [Pipeline details](docs/pipeline.md): stages, reference selection, overlap handling, timing, and checkpoints.
+- [Operations and verification](docs/operations.md): logs, artifacts, the real-browser test, and recovery.
+- [Models and dependencies](docs/models.md): exact model IDs, revision pins, upstream references, and license notes.
 
-Third-party components keep their own licenses and are not relicensed by this repository:
+## Models and licenses
+
+The app uses separately licensed model weights and upstream runtime code. This repository does not relicense them.
 
 - The `vendor/mlx-indextts2` runtime is a Git submodule under the MIT License; `patches/mlx-indextts2.patch` modifies that MIT-licensed code.
 - Model weights are downloaded at setup time, are not redistributed here, and keep their own terms (for example the IndexTTS weights fall under the bilibili Model Use License Agreement). NeMo-Speech.cpp, FFmpeg, SpeechBrain and the Python dependencies also keep their own licenses.
 
-Review those terms before any commercial or public deployment. See [Models and dependencies](docs/models.md).
+Review those terms before any commercial or public deployment. [Models and dependencies](docs/models.md) lists the exact model IDs, revision pins, file locations, upstream references, and license notes.
 
-## Model provenance
+## License
 
-The app uses separately licensed model weights and upstream runtime code. This repository does not relicense them. See **[Models and dependencies](docs/models.md)** for the exact model IDs, revision pins, file locations, upstream references, and license notes.
+OpenDub's own code is released under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). Third-party components and downloaded models keep their own licenses, listed above and in [Models and dependencies](docs/models.md).

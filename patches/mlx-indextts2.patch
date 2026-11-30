@@ -1,0 +1,318 @@
+Changes to vanch007/mlx-indextts2 at a7666367b8551656a2029ad75f259cb5e4936b3b.
+The patched upstream files are MIT-licensed (see vendor/mlx-indextts2/LICENSE);
+this patch is provided under the same MIT terms.
+
+diff --git a/mlx_indextts/generate_v2.py b/mlx_indextts/generate_v2.py
+index 5c9a40e..3ce1652 100644
+--- a/mlx_indextts/generate_v2.py
++++ b/mlx_indextts/generate_v2.py
+@@ -336,14 +336,14 @@ class IndexTTSv2:
+         print("Loading CAMPPlus...")
+         try:
+             from huggingface_hub import hf_hub_download
+-            campplus_path = hf_hub_download("funasr/campplus", filename="campplus_cn_common.bin")
++            campplus_path = os.environ.get("INDEXTTS_CAMPPLUS_PATH") or hf_hub_download(
++                "funasr/campplus", filename="campplus_cn_common.bin")
+             self.campplus = CAMPPlusModel(feat_dim=80, embedding_size=192)
+             state_dict = torch.load(campplus_path, map_location=self.device)
+             self.campplus.load_state_dict(state_dict)
+             print(f"  CAMPPlus weights restored from: {campplus_path}")
+         except Exception as e:
+-            print(f"Warning: Failed to load CAMPPlus weights: {e}")
+-            self.campplus = CAMPPlusModel(feat_dim=80, embedding_size=192)
++            raise RuntimeError(f"Required CAMPPlus speaker weights could not be loaded: {e}") from e
+         self.campplus = self.campplus.to(self.device)
+         self.campplus.eval()
+ 
+diff --git a/mlx_indextts/generate_v25.py b/mlx_indextts/generate_v25.py
+index e608c89..1065322 100644
+--- a/mlx_indextts/generate_v25.py
++++ b/mlx_indextts/generate_v25.py
+@@ -127,6 +127,8 @@ class IndexTTSv25(IndexTTSv2):
+         self.quantize_bits = quantize_bits
+         self.qwen_model_path = qwen_model_path
+         self.use_gpt_latent = use_gpt_latent
++        self.decoder_compute_dtype = None
++        self.decoder_prompt_seconds = None
+         self.config_path = str(
+             Path(config_path).resolve() if config_path else self.model_dir / "config.yaml"
+         )
+@@ -446,7 +448,9 @@ class IndexTTSv25(IndexTTSv2):
+         diffusion_steps: int,
+         cfg_rate: float,
+         duration_factor: float,
++        target_frames: int | None = None,
+     ) -> np.ndarray:
++        component_start = time.perf_counter()
+         codes_mx = mx.array([codes], dtype=mx.int32)
+         semantic = self.semantic_codec_mlx.decode(codes_mx)
+         if self.use_gpt_latent:
+@@ -455,7 +459,22 @@ class IndexTTSv25(IndexTTSv2):
+             latent = _resample_sequence_nearest(latent, semantic.shape[1])
+             semantic = semantic + latent
+ 
+-        target_length = max(1, int(semantic.shape[1] * 1.72 * duration_factor))
++        compute_dtype = self.decoder_compute_dtype
++        if compute_dtype is not None:
++            semantic = semantic.astype(compute_dtype)
++            prompt_condition = prompt_condition.astype(compute_dtype)
++            ref_mel = ref_mel.astype(compute_dtype)
++            style = style.astype(compute_dtype)
++        if self.decoder_prompt_seconds is not None:
++            hop = int(self.cfg.s2mel.preprocess_params.spect_params.hop_length)
++            prompt_frames = min(ref_mel.shape[-1], round(self.decoder_prompt_seconds * self.sample_rate / hop))
++            prompt_condition = prompt_condition[:, :prompt_frames, :]
++            ref_mel = ref_mel[:, :, :prompt_frames]
++
++        target_length = (int(target_frames) if target_frames is not None
++                         else max(1, int(semantic.shape[1] * 1.72 * duration_factor)))
++        if target_length < 1:
++            raise ValueError("Native spectrogram frame budget must be positive")
+         cond, _, _, _, _ = self.s2mel_mlx.length_regulator(
+             semantic,
+             mx.array([target_length], dtype=mx.int32),
+@@ -463,6 +482,9 @@ class IndexTTSv25(IndexTTSv2):
+             f0=None,
+         )
+         combined = mx.concatenate([prompt_condition, cond], axis=1)
++        mx.eval(combined)
++        preparation_seconds = time.perf_counter() - component_start
++        mel_start = time.perf_counter()
+         mel = self.s2mel_mlx.cfm.inference(
+             mu=combined,
+             x_lens=mx.array([combined.shape[1]], dtype=mx.int32),
+@@ -474,9 +496,19 @@ class IndexTTSv25(IndexTTSv2):
+             inference_cfg_rate=cfg_rate,
+         )
+         mel = mel[:, :, ref_mel.shape[-1] :]
++        mx.eval(mel)
++        mel_seconds = time.perf_counter() - mel_start
++        vocoder_start = time.perf_counter()
+         audio = self.bigvgan_mlx(mel)
+         mx.eval(audio)
+-        waveform = np.asarray(audio[0, 0]).astype(np.float32, copy=False)
++        components = self.last_generation_info.setdefault("decoder_component_seconds", {
++            "prepare": 0.0, "mel": 0.0, "vocoder": 0.0})
++        components["prepare"] += preparation_seconds
++        components["mel"] += mel_seconds
++        components["vocoder"] += time.perf_counter() - vocoder_start
++        self.last_generation_info.update(decoder_input_dtype=str(combined.dtype),
++                                         mel_dtype=str(mel.dtype), waveform_dtype=str(audio.dtype))
++        waveform = np.asarray(audio[0, 0].astype(mx.float32))
+         peak = float(np.max(np.abs(waveform))) if waveform.size else 0.0
+         if peak > 1.0:
+             waveform = waveform / peak
+@@ -507,6 +539,7 @@ class IndexTTSv25(IndexTTSv2):
+         text_normalization: bool = True,
+         seed: int | None = None,
+         speed: float = 1.0,
++        target_duration_seconds: float | None = None,
+     ) -> Iterator[StreamChunk]:
+         if not text or not text.strip():
+             raise ValueError("text must not be empty")
+@@ -516,6 +549,11 @@ class IndexTTSv25(IndexTTSv2):
+             raise ValueError("diffusion_steps must be positive")
+         if duration_factor <= 0 or speed <= 0:
+             raise ValueError("duration_factor and speed must be positive")
++        if target_duration_seconds is not None:
++            if target_duration_seconds <= 0:
++                raise ValueError("target_duration_seconds must be positive")
++            if duration_factor != 1.0 or speed != 1.0 or interval_silence != 0:
++                raise ValueError("Use native frame budgets with factor/speed 1 and no inserted silence")
+         validate_emotion_sources(
+             emotion_reference_audio=emotion_reference_audio,
+             emotion=emotion,
+@@ -568,20 +606,54 @@ class IndexTTSv25(IndexTTSv2):
+             int(self.sample_rate * max(0, interval_silence) / 1000),
+             dtype=np.float32,
+         )
++        # Generate semantic content once, then distribute the native decoder
++        # frame budget across text segments before any waveform is synthesized.
++        # No baseline WAV, waveform fitting, cutting, or time stretching occurs.
++        planned_codes = None
++        frame_budgets = None
++        token_seconds = 0.0
++        synthesis_seconds = 0.0
++        if target_duration_seconds is not None:
++            token_start = time.perf_counter()
++            planned_codes = []
++            for token_ids in prepared.token_ids:
++                codes = self._generate_semantic_codes(
++                    conditioning, mx.array([token_ids], dtype=mx.int32), prepared.language_id,
++                    max_mel_tokens=max_mel_tokens, temperature=temperature, top_p=top_p,
++                    top_k=top_k, repetition_penalty=repetition_penalty,
++                )
++                if not codes:
++                    raise RuntimeError("No semantic codes generated")
++                planned_codes.append(codes)
++            token_seconds = time.perf_counter() - token_start
++            hop = int(self.cfg.s2mel.preprocess_params.spect_params.hop_length)
++            total_frames = round(target_duration_seconds * self.sample_rate / hop)
++            if total_frames < segment_count:
++                raise ValueError("Duration is too short for the number of text segments")
++            weights = np.array([len(codes) for codes in planned_codes], dtype=np.float64)
++            quotas = (total_frames - segment_count) * weights / weights.sum()
++            frame_budgets = np.floor(quotas).astype(int) + 1
++            missing = total_frames - int(frame_budgets.sum())
++            for position in np.argsort(-(quotas - np.floor(quotas)))[:missing]:
++                frame_budgets[position] += 1
++            assert int(frame_budgets.sum()) == total_frames
++            self.last_generation_info.update(
++                timing_method="native spectrogram frame budget", target_frames=total_frames,
++                target_duration_seconds=target_duration_seconds,
++                semantic_generation_calls=segment_count, baseline_waveforms=0,
++            )
+         for index, token_ids in enumerate(prepared.token_ids):
+             text_tokens = mx.array([token_ids], dtype=mx.int32)
+-            codes = self._generate_semantic_codes(
+-                conditioning,
+-                text_tokens,
+-                prepared.language_id,
+-                max_mel_tokens=max_mel_tokens,
+-                temperature=temperature,
+-                top_p=top_p,
+-                top_k=top_k,
+-                repetition_penalty=repetition_penalty,
+-            )
++            token_start = time.perf_counter()
++            codes = planned_codes[index] if planned_codes is not None else self._generate_semantic_codes(
++                conditioning, text_tokens, prepared.language_id,
++                max_mel_tokens=max_mel_tokens, temperature=temperature, top_p=top_p,
++                top_k=top_k, repetition_penalty=repetition_penalty)
++            if planned_codes is None:
++                token_seconds += time.perf_counter() - token_start
+             if not codes:
+                 raise RuntimeError(f"no semantic codes generated for segment {index + 1}")
++            synthesis_start = time.perf_counter()
+             audio = self._synthesize_segment(
+                 text_tokens=text_tokens,
+                 codes=codes,
+@@ -592,7 +664,11 @@ class IndexTTSv25(IndexTTSv2):
+                 diffusion_steps=diffusion_steps,
+                 cfg_rate=cfg_rate,
+                 duration_factor=duration_factor,
++                target_frames=int(frame_budgets[index]) if frame_budgets is not None else None,
+             )
++            synthesis_seconds += time.perf_counter() - synthesis_start
++            self.last_generation_info.update(semantic_seconds=token_seconds,
++                                             synthesis_seconds=synthesis_seconds)
+             if speed != 1.0:
+                 audio = time_stretch_wsola(audio, rate=speed, sample_rate=self.sample_rate)
+             if silence.size and index < segment_count - 1:
+diff --git a/mlx_indextts/models/activations.py b/mlx_indextts/models/activations.py
+index ecc7a74..e6287b7 100644
+--- a/mlx_indextts/models/activations.py
++++ b/mlx_indextts/models/activations.py
+@@ -155,7 +155,7 @@ class UpSample1d(nn.Module):
+ 
+         # Expand filter for depthwise: (1, kernel_size, 1) -> (channels, kernel_size, 1)
+         # conv_transpose1d weight shape: (C_out, K, C_in) with groups=C means C_in=1
+-        filter_expanded = mx.broadcast_to(self._filter, (channels, self.kernel_size, 1))
++        filter_expanded = mx.broadcast_to(self._filter.astype(x.dtype), (channels, self.kernel_size, 1))
+ 
+         # Depthwise transposed convolution
+         out = mx.conv_transpose1d(x_nlc, filter_expanded, stride=self.stride, groups=channels)
+@@ -219,7 +219,7 @@ class DownSample1d(nn.Module):
+         x_nlc = x_padded.transpose(0, 2, 1)  # (batch, padded_length, channels)
+ 
+         # Expand filter for depthwise: (1, kernel_size, 1) -> (channels, kernel_size, 1)
+-        filter_expanded = mx.broadcast_to(self._filter, (channels, self.kernel_size, 1))
++        filter_expanded = mx.broadcast_to(self._filter.astype(x.dtype), (channels, self.kernel_size, 1))
+ 
+         # Depthwise strided convolution
+         out = mx.conv1d(x_nlc, filter_expanded, stride=self.ratio, groups=channels)
+diff --git a/mlx_indextts/models/s2mel/cfm.py b/mlx_indextts/models/s2mel/cfm.py
+index 61a6151..dcd4512 100644
+--- a/mlx_indextts/models/s2mel/cfm.py
++++ b/mlx_indextts/models/s2mel/cfm.py
+@@ -101,7 +101,7 @@ class CFM(nn.Module):
+         B, T, _ = mu.shape
+ 
+         # Initialize with random noise
+-        z = mx.random.normal((B, self.in_channels, T)) * temperature
++        z = mx.random.normal((B, self.in_channels, T), dtype=mu.dtype) * temperature
+ 
+         # Create timestep schedule
+         t_span = mx.linspace(0, 1, n_timesteps + 1)
+@@ -144,19 +144,19 @@ class CFM(nn.Module):
+         # Create prompt_x: prompt in first prompt_len positions, zeros elsewhere
+         prompt_x = mx.concatenate([
+             prompt[:, :, :prompt_len],
+-            mx.zeros((x.shape[0], x.shape[1], T - prompt_len))
++            mx.zeros((x.shape[0], x.shape[1], T - prompt_len), dtype=prompt.dtype)
+         ], axis=2)
+ 
+         # Zero out prompt region in x
+         x = mx.concatenate([
+-            mx.zeros((x.shape[0], x.shape[1], prompt_len)),
++            mx.zeros((x.shape[0], x.shape[1], prompt_len), dtype=x.dtype),
+             x[:, :, prompt_len:]
+         ], axis=2)
+ 
+         if self.zero_prompt_speech_token:
+             # Zero out prompt region in mu
+             mu = mx.concatenate([
+-                mx.zeros((mu.shape[0], prompt_len, mu.shape[2])),
++                mx.zeros((mu.shape[0], prompt_len, mu.shape[2]), dtype=mu.dtype),
+                 mu[:, prompt_len:, :]
+             ], axis=1)
+ 
+@@ -202,12 +202,12 @@ class CFM(nn.Module):
+                 )
+ 
+             # Euler step
+-            x = x + dt * dphi_dt
++            x = (x + dt * dphi_dt).astype(x.dtype)
+             t = t + dt
+ 
+             # Keep prompt region zero - use concatenation instead of .at[].set()
+             x = mx.concatenate([
+-                mx.zeros((x.shape[0], x.shape[1], prompt_len)),
++                mx.zeros((x.shape[0], x.shape[1], prompt_len), dtype=x.dtype),
+                 x[:, :, prompt_len:]
+             ], axis=2)
+ 
+diff --git a/mlx_indextts/models/s2mel/dit.py b/mlx_indextts/models/s2mel/dit.py
+index b4c7527..0e9ee84 100644
+--- a/mlx_indextts/models/s2mel/dit.py
++++ b/mlx_indextts/models/s2mel/dit.py
+@@ -95,7 +95,7 @@ class TimestepEmbedder(nn.Module):
+         Returns:
+             Timestep embeddings (batch, hidden_size)
+         """
+-        t_freq = self.timestep_embedding(t)
++        t_freq = self.timestep_embedding(t).astype(self.linear1.weight.dtype)
+         t_emb = self.linear1(t_freq)
+         t_emb = nn.silu(t_emb)
+         t_emb = self.linear2(t_emb)
+@@ -287,7 +287,7 @@ def apply_rotary_emb(x: mx.array, freqs_cis: mx.array) -> mx.array:
+     x_out = mx.stack([x_out_real, x_out_imag], axis=-1)
+     x_out = x_out.reshape(x_shape)
+ 
+-    return x_out
++    return x_out.astype(x.dtype)
+ 
+ 
+ class Attention(nn.Module):
+@@ -695,7 +695,7 @@ class DiT(nn.Module):
+             x_out = self.conv1(x_res)
+             x_out = x_out.transpose(0, 2, 1)  # NLC -> NCL
+             t2 = self.t_embedder2(t)
+-            x_mask_wn = mx.ones((B, 1, T))
++            x_mask_wn = mx.ones((B, 1, T), dtype=x_out.dtype)
+             wn_out = self.wavenet(x_out, x_mask_wn, g=t2[:, :, None])
+             wn_out = wn_out.transpose(0, 2, 1)  # NCL -> NLC
+             x_out = wn_out + self.res_projection(x_res)  # Long residual
+diff --git a/mlx_indextts/models/s2mel/length_regulator.py b/mlx_indextts/models/s2mel/length_regulator.py
+index 7398fc7..1e33736 100644
+--- a/mlx_indextts/models/s2mel/length_regulator.py
++++ b/mlx_indextts/models/s2mel/length_regulator.py
+@@ -127,7 +127,7 @@ class InterpolateRegulator(nn.Module):
+ 
+         # Apply sequence mask
+         mask = _sequence_mask(ylens, max_len)[:, :, None]  # (batch, max_len, 1)
+-        out = out * mask
++        out = out * mask.astype(out.dtype)
+ 
+         return out, ylens, None, None, None
+ 

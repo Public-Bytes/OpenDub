@@ -1,0 +1,8 @@
+# Minimal overlap-recovery environment. Keep torch and torchaudio matched.
+torch==2.10.0
+torchaudio==2.10.0
+speechbrain==1.0.3
+numpy==2.4.6
+scipy==1.17.1
+soundfile==0.14.0
+huggingface-hub==2.2.0

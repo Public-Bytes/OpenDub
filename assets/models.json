@@ -1,0 +1,51 @@
+[
+  {
+    "purpose": "Speech recognition",
+    "repo_id": "selcukkubur/Confucius4-R2T2-mlx-4bit",
+    "revision": "01c3fb5bd851bd5a7e5b3e8cab2e5c8cfc50c160",
+    "destination": "Confucius4-R2T2-MLX-4bit",
+    "allow_patterns": ["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja", "README*", "LICENSE*"]
+  },
+  {
+    "purpose": "Speaker diarization",
+    "repo_id": "nvidia/Nemotron-3-Diarization",
+    "revision": "f667ed73aee57d40cc39428eb768b4fd87a0a29e",
+    "destination": "nvidia-Nemotron-3-Diarization",
+    "allow_patterns": ["Nemotron-3-Diarization.q8_0.gguf", "README*", "LICENSE*"]
+  },
+  {
+    "purpose": "Translation",
+    "repo_id": "mlx-community/Qwen3-4B-Instruct-2507-4bit",
+    "revision": "50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b",
+    "destination": "models/Qwen3-4B-Instruct-2507-4bit",
+    "allow_patterns": ["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja", "README*", "LICENSE*"]
+  },
+  {
+    "purpose": "Optimized voice synthesis",
+    "repo_id": "vanch007/mlx-indextts2-2.5-8bit",
+    "revision": "3170ceff8032ab6d0c2945e72068a03ea8c68461",
+    "destination": "models/IndexTTS-2.5-MLX-8bit",
+    "allow_patterns": ["*.json", "*.yaml", "*.safetensors", "*.pt", "*.tiktoken", "LICENSE*", "README*"]
+  },
+  {
+    "purpose": "Two-source overlap recovery",
+    "repo_id": "speechbrain/sepformer-libri2mix",
+    "revision": "eb43c5bfbb2aa654630adbf849373bcec0a20ed4",
+    "destination": "models/sepformer-libri2mix",
+    "allow_patterns": ["encoder.ckpt", "decoder.ckpt", "masknet.ckpt", "hyperparams.yaml", "README*", "LICENSE*"]
+  },
+  {
+    "purpose": "Reference semantic encoder",
+    "repo_id": "facebook/w2v-bert-2.0",
+    "revision": "da985ba0987f70aaeb84a80f2851cfac8c697a7b",
+    "destination": "vendor/index-tts/checkpoints/hf_cache/w2v-bert-2.0",
+    "allow_patterns": ["model.safetensors", "config.json", "preprocessor_config.json", "README*", "LICENSE*"]
+  },
+  {
+    "purpose": "Reference speaker encoder",
+    "repo_id": "funasr/campplus",
+    "revision": "e4b6ede7ce16997aff4ae69fbca1f0175e2afede",
+    "destination": "vendor/index-tts/checkpoints/hf_cache",
+    "allow_patterns": ["campplus_cn_common.bin"]
+  }
+]

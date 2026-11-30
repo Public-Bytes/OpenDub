@@ -1,0 +1,44 @@
+# Local credentials and environments
+.env
+.env.*
+!.env.example
+.venv/
+.*-venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+
+# Private scratch notes
+.notes/
+
+# Uploaded media, generated speech, logs, native tools and model weights
+/run/
+/models/
+/tools/
+/Confucius4-R2T2-MLX-4bit/
+/nvidia-Nemotron-3-Diarization/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4v
+*.wav
+*.mp3
+*.flac
+*.parquet
+*.safetensors
+*.gguf
+*.ckpt
+*.pth
+*.bin
+*.log
+
+# Only the overlap adapter is tracked under pipeline/
+/pipeline/*
+!/pipeline/separate_overlaps.py
+
+# Only the pinned, patched MLX runtime submodule is tracked under vendor/
+/vendor/*
+!/vendor/mlx-indextts2/

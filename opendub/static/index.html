@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>OpenDub</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="OpenDub home"><span class="brand-mark" aria-hidden="true">↔</span>open<span>dub</span></a>
+    <span class="local-badge"><i></i> Running on your Mac</span>
+  </header>
+  <main>
+    <section class="intro">
+      <div class="eyebrow">A NEW LANGUAGE. THE SAME VOICES.</div>
+      <h1>Drop a video.<br>Get a dub.</h1>
+      <p>Choose a language. Your speakers, transcript, subtitles,<br class="desktop-break"> and dubbed video are handled automatically.</p>
+    </section>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section class="workspace" aria-label="Video dubbing workspace">
+      <div class="input-column">
+        <section class="card upload-card">
+          <div class="section-heading"><span class="number">01</span><h2>Your video</h2></div>
+          <label class="field-label" for="language">Dubbing language</label>
+          <select id="language" aria-label="Dubbing language"><option value="es">Spanish</option></select>
+          <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a video or drop one here">
+            <div class="upload-icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 15v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <strong id="drop-title">Drop your video here</strong>
+            <span id="drop-help">or <span class="link-text">choose a file</span></span>
+            <small>MP4, MOV, MKV, WebM, AVI · up to 8 GB</small>
+          </div>
+          <input type="file" id="file" accept=".mp4,.mov,.mkv,.webm,.avi,.m4v,video/*" hidden>
+          <div id="upload-progress" hidden><div class="mini-heading"><span>Uploading to this Mac</span><span id="upload-percent">0%</span></div><progress id="upload-bar" max="100" value="0"></progress></div>
+          <p class="privacy-note"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 8 4v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z" stroke="currentColor" stroke-width="1.6"/><path d="m8 12 3 3 5-6" stroke="currentColor" stroke-width="1.6"/></svg> Your video and processing stay on this Mac.</p>
+        </section>
+        <section class="card pipeline-card">
+          <div class="section-heading"><span class="number">02</span><h2>The pipeline</h2><span id="stage-count" class="muted push-right">8 stages</span></div>
+          <ol id="stages" class="stages" aria-label="Pipeline stages"></ol>
+        </section>
+      </div>
+      <div class="output-column">
+        <section class="card output-card">
+          <div class="section-heading"><span class="number">03</span><h2>Your dubbed video</h2><span id="job-badge" class="job-badge push-right">READY WHEN YOU ARE</span></div>
+          <div id="empty-preview" class="empty-preview">
+            <div class="preview-symbol" aria-hidden="true">▶</div>
+            <h3>One upload. Everything else is automatic.</h3>
+            <p>Your finished video will appear here,<br>with the original speakers' voices.</p>
+            <div class="empty-tags"><span>Same speakers</span><span>Synced dialogue</span><span>Subtitles included</span></div>
+          </div>
+          <div id="player-wrap" hidden><video id="player" controls playsinline preload="metadata"></video></div>
+          <section id="job-progress" class="job-progress" hidden aria-label="Job progress">
+            <div class="file-line"><span id="filename"></span><span id="job-language" class="language-pill"></span></div>
+            <div class="progress-heading"><h3 id="status-message">Starting…</h3><span id="overall-label">0%</span></div>
+            <div id="overall" class="overall-bar" role="progressbar" aria-label="Overall dubbing progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="overall-fill"></div></div>
+            <div class="metrics"><span>Elapsed <strong id="elapsed">—</strong></span><span id="detail-metric"></span><span id="eta-metric"></span></div>
+            <div id="error-details" class="error-details" hidden><strong>Processing stopped</strong><p id="error-message"></p><details><summary>View details</summary><pre id="error-log"></pre></details></div>
+            <div class="actions"><button id="cancel" class="secondary" hidden>Cancel job</button><button id="retry" class="primary" hidden>Resume job</button></div>
+          </section>
+          <section id="downloads" class="downloads" hidden>
+            <a id="download-video" class="primary" href="#" download>↓ Download dubbed video</a>
+            <div class="subtitle-links"><a id="download-subtitles" href="#" download>Translated SRT</a><a id="download-source" href="#" download>Original SRT</a><a id="download-report" href="#" download>Render report</a></div>
+          </section>
+          <a id="early-subtitles" class="early-subtitles" href="#" download hidden>↓ Translated SRT is ready</a>
+        </section>
+        <div class="workflow-note"><span aria-hidden="true">↳</span><p>You can leave this page open, refresh it, or come back later.<br>Your progress is saved as the job runs.</p></div>
+      </div>
+    </section>
+    <section id="history-section" class="history-section" hidden><div class="history-heading"><h2>Recent videos</h2><span class="muted">Saved on this Mac</span></div><div id="history" class="history"></div></section>
+    <footer><span>OPENDUB</span><span>No account. No cloud upload.</span></footer>
+    <div id="live-announcement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+  </main>
+</body>
+</html>

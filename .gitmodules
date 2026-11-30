@@ -1,0 +1,3 @@
+[submodule "vendor/mlx-indextts2"]
+	path = vendor/mlx-indextts2
+	url = https://github.com/vanch007/mlx-indextts2.git
